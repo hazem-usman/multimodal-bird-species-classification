@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>BirdSpot</title>
+<style>
+  :root{
+    --bg:#000; --fg:#f5f5f5; --dim:#9aa0a6;
+    --accent:#7cf9c1; --card:#0f1114; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro",Roboto,system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;}
+  #app{position:fixed;inset:0;display:flex;flex-direction:column;padding:12px;gap:8px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .brand{font-weight:700;letter-spacing:.5px;font-size:14px}
+  .brand span{color:var(--accent)}
+  .pill{font-size:10px;padding:3px 8px;border-radius:999px;background:#1b1e22;color:var(--dim)}
+  .pill.live{color:var(--accent)}
+  main{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:auto}
+  .card{background:var(--card);border-radius:var(--radius);padding:12px;
+    display:flex;flex-direction:column;gap:8px;position:relative}
+  h1{font-size:18px;margin:0;line-height:1.15}
+  .row{display:flex;justify-content:space-between;align-items:center}
+  .sci{font-style:italic;color:var(--dim);font-size:11px}
+  .conf{color:var(--accent);font-size:11px;font-weight:700}
+  .captured{width:100%;border-radius:10px;background:#111;display:block}
+  .thumbs{display:flex;gap:6px;align-items:center}
+  .thumbs img{width:60px;height:60px;object-fit:cover;border-radius:8px;background:#111}
+  .thumbs .lbl{font-size:10px;color:var(--dim);line-height:1.1}
+  ul{margin:2px 0 0 0;padding-left:16px}
+  ul li{font-size:11.5px;margin:2px 0;line-height:1.25}
+  .waiting{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px}
+  .dot{width:12px;height:12px;border-radius:50%;background:var(--accent);
+    animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.6);opacity:.4}}
+  footer{font-size:9.5px;color:var(--dim);text-align:center}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">Bird<span>Spot</span></div>
+    <div class="pill" id="statusPill">waiting</div>
+  </header>
+  <main id="screen"></main>
+  <footer id="footer">📷 glasses shutter → phone upload → info here</footer>
+</div>
+<script>
+const API_BASE = "";
+const POLL_MS  = 2000;
+const HEADERS  = { "ngrok-skip-browser-warning": "true" };
+
+const screenEl   = document.getElementById("screen");
+const statusPill = document.getElementById("statusPill");
+
+let lastTs = 0;
+let currentResult = null;
+
+function setStatus(text, live=false){
+  statusPill.textContent = text;
+  statusPill.classList.toggle("live", live);
+}
+
+function renderWaiting(){
+  screenEl.innerHTML = `
+    <div class="card waiting">
+      <div class="dot"></div>
+      <h1 style="text-align:center">Ready</h1>
+      <p style="color:var(--dim);font-size:12px;margin:0">
+        Waiting for a bird photo…
+      </p>
+    </div>`;
+}
+
+function renderResult(r){
+  const wiki = r.photoUrl
+    ? `<img src="${r.photoUrl}" onerror="this.style.display='none'"/>`
+    : "";
+  const zoom = r.zoomUrl
+    ? `<img src="${r.zoomUrl}" onerror="this.style.display='none'"/>`
+    : "";
+
+  screenEl.innerHTML = `
+    <div class="card">
+      <h1>${r.name || "Unknown"}</h1>
+      <div class="row">
+        <div class="sci">${r.sciName||""}</div>
+        <div class="conf">${r.confidence ? r.confidence + "% match" : ""}</div>
+      </div>
+      ${r.capturedUrl
+        ? `<img class="captured" src="${r.capturedUrl}"/>`
+        : ``}
+      <div class="thumbs">
+        ${zoom ? `<div><div class="lbl">Zoom</div>${zoom}</div>` : ``}
+        ${wiki ? `<div><div class="lbl">Wiki</div>${wiki}</div>` : ``}
+      </div>
+      <ul>${(r.facts||[]).map(f=>`<li>${f}</li>`).join("")}</ul>
+    </div>`;
+}
+
+async function poll(){
+  try{
+    const r = await fetch(API_BASE + "/latest", { headers: HEADERS });
+    const j = await r.json();
+    if(j.ts && j.ts !== lastTs){
+      lastTs = j.ts;
+      currentResult = j.result;
+      setStatus("identified", true);
+      renderResult(j.result);
+    } else if(!currentResult){
+      setStatus("waiting");
+    }
+  }catch(e){
+    setStatus("offline");
+  }
+}
+
+function clearScreen(){
+  currentResult = null;
+  setStatus("waiting");
+  renderWaiting();
+}
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape") clearScreen();
+});
+["wearable:pinch:middle","wearable:cancel"].forEach(evt =>
+  window.addEventListener(evt, clearScreen));
+
+renderWaiting();
+poll();
+setInterval(poll, POLL_MS);
+</script>
+</body>
+</html>
